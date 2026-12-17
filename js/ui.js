@@ -20,7 +20,11 @@
   const STATUS_PED = { orcamento: 'Orçamento', producao: 'Em produção', finalizado: 'Finalizado', enviado: 'Enviado' };
   const TOM_PED = { orcamento: 'neutro', producao: 'caramel', finalizado: 'sage', enviado: 'ink' };
   const ORIGEM = { site: 'Site', encomenda: 'Encomenda', admin: 'Manual' };
-  const TIPO_MAT = { fio: 'Fio / novelo', enchimento: 'Enchimento', acessorio: 'Acessório', embalagem: 'Embalagem' };
+  const TIPO_MAT_BASE = { fio: 'Fio / novelo', enchimento: 'Enchimento', acessorio: 'Acessório', embalagem: 'Embalagem', agulha: 'Agulha', aviamento: 'Aviamento', ferramenta: 'Ferramenta' };
+  const tiposMat = () => {
+    const custom = (window.Db && Db.config('tiposCustom')) || {};
+    return { ...TIPO_MAT_BASE, ...custom };
+  };
   const SITUACAO = { recebido: 'Recebido', pago: 'Pago', pendente: 'Pendente' };
   const ENVIO = { correio: 'Correio', uber: 'Uber / Motoboy', retira: 'Cliente retira', '': 'Não definido' };
   const COND_PAG = { pix: 'Pix', cartao: 'Cartão', boleto: 'Boleto', dinheiro: 'Dinheiro', parcelado: 'Parcelado', '': 'Não definido' };
@@ -159,13 +163,22 @@
     financeiro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
     precificacao: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="8" y1="18" x2="8" y2="18.01"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>',
     config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    calendario: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><rect x="8" y="14" width="3" height="3" rx=".5"/></svg>',
+  };
+
+  /* Ícones de ação (editar, excluir, histórico) */
+  const ICO_ACAO = {
+    editar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+    excluir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+    historico: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m2 17 3.5-5L2 7"/><circle cx="19" cy="4" r="2"/><circle cx="19" cy="20" r="2"/><path d="M19 6v4c0 2-2 4-5 4"/><path d="M19 18v-4c0-2-2-4-5-4"/></svg>',
   };
 
   const GRUPOS = [
-    { nome: 'Visão geral', itens: [['painel', 'Painel']] },
-    { nome: 'Vendas', itens: [['pedidos', 'Pedidos'], ['receitas', 'Receitas'], ['faturamento', 'Faturamento'], ['pecas', 'Peças e estoque'], ['clientes', 'Clientes']] },
-    { nome: 'Estoque e compras', itens: [['estoque', 'Materiais'], ['compras', 'Compras'], ['fornecedores', 'Fornecedores']] },
-    { nome: 'Financeiro', itens: [['financeiro', 'Lançamentos'], ['precificacao', 'Precificação']] },
+    { nome: 'Visão geral', itens: [['painel', 'Painel'], ['calendario', 'Calendário']] },
+    { nome: 'Vendas', itens: [['pedidos', 'Pedidos'], ['pecas', 'Peças e estoque'], ['receitas', 'Receitas']] },
+    { nome: 'Contatos', itens: [['clientes', 'Clientes'], ['fornecedores', 'Fornecedores']] },
+    { nome: 'Estoque', itens: [['estoque', 'Materiais'], ['compras', 'Compras']] },
+    { nome: 'Financeiro', itens: [['faturamento', 'Faturamento'], ['financeiro', 'Lançamentos'], ['precificacao', 'Precificação']] },
     { nome: 'Sistema', itens: [['config', 'Configurações']] },
   ];
 
@@ -179,7 +192,13 @@
             <p class="grupo-nome">${g.nome}</p>
             ${g.itens.map(([id, nome]) => `<a href="#/${id}" class="${ativo === id ? 'ativo' : ''}"><span class="nav-icon">${ICO[id] || ''}</span>${nome}</a>`).join('')}`).join('')}
         </nav>
-        <div class="side-foot"><span class="muted pequeno">${esc(Db.config().nomeAtelie)}</span><button class="link" data-act="sair">Sair</button></div>
+        <div class="side-foot">
+          <span class="muted pequeno">${esc(Db.config().nomeAtelie)}</span>
+          <div class="side-foot-acoes">
+            <button class="link tema-btn" data-act="tema" title="Alternar claro/escuro">${document.documentElement.dataset.tema === 'escuro' ? '☀️' : '🌙'}</button>
+            <button class="link" data-act="sair">Sair</button>
+          </div>
+        </div>
       </aside>
       <div class="conteudo">
         <div class="mobile-bar"><button class="btn ghost pequeno" data-act="menu" aria-label="Abrir menu">Menu</button><strong>Siena Gestão</strong></div>
@@ -245,6 +264,15 @@
 
   acoes.sair = () => { sessionStorage.removeItem(SESSAO); refresh(); };
   acoes.menu = () => document.body.classList.toggle('menu-aberto');
+  acoes.tema = () => {
+    const html = document.documentElement;
+    const novo = html.dataset.tema === 'escuro' ? 'claro' : 'escuro';
+    html.dataset.tema = novo;
+    try { localStorage.setItem('siena-gestao:tema', novo); } catch (e) {}
+    refresh();
+  };
+  /* Restaurar tema salvo */
+  try { const t = localStorage.getItem('siena-gestao:tema'); if (t) document.documentElement.dataset.tema = t; } catch (e) {}
   acoes['confirma:sim'] = () => { const f = pendente; pendente = null; closeModal(); if (f) f(); };
   acoes['confirma:nao'] = () => { pendente = null; closeModal(); };
   acoes.ignorar = () => {};
@@ -270,7 +298,7 @@
 
   window.UI = {
     $, $$, esc, brl, brlCurto, num, data, mesNome, mesCurto, digits, codigo,
-    STATUS_PED, TOM_PED, ORIGEM, TIPO_MAT, SITUACAO, ENVIO, COND_PAG, ICO,
+    STATUS_PED, TOM_PED, ORIGEM, TIPO_MAT: TIPO_MAT_BASE, tiposMat, SITUACAO, ENVIO, COND_PAG, ICO, ICO_ACAO,
     acoes, forms, mudancas, entradas, modulos,
     toast, openModal, closeModal, confirmar, refresh,
     pagina, kpi, badge, vazio, card, graficoMensal, barrasH, buscaTabela,

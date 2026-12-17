@@ -1,7 +1,7 @@
 /* Receitas: catálogo de tutoriais de cada peça (materiais, ferramentas, passos e fotos).
    Cada peça aponta para a sua receita; os pedidos mostram a receita e os materiais necessários. */
 (function () {
-  const { $, $$, esc, brl, kpi, pagina, card, badge, vazio, buscaTabela, toast, openModal, closeModal, confirmar, refresh, acoes, forms, mudancas, entradas, modulos } = UI;
+  const { $, $$, esc, brl, kpi, pagina, card, badge, vazio, buscaTabela, ICO_ACAO, toast, openModal, closeModal, confirmar, refresh, acoes, forms, mudancas, entradas, modulos, tiposMat } = UI;
 
   const DIF = { facil: 'Fácil', medio: 'Médio', avancado: 'Avançado' };
   const TOM_DIF = { facil: 'sage', medio: 'caramel', avancado: 'terra' };
@@ -107,44 +107,111 @@
     const mats = (r.materiais || []).map((l) => {
       const m = Db.find('materiais', l.materialId) || { nome: 'Material removido', unidade: '', quantidade: 0, custoUnit: 0 };
       const falta = Math.max(0, (Number(l.qtd) || 0) - (Number(m.quantidade) || 0));
-      return `<li class="mat-item">
-        <span class="mat-ico">${esc((m.nome || '?').charAt(0))}</span>
-        <div class="mat-txt"><strong>${esc(m.nome)}</strong><span class="pequeno muted">${l.qtd} ${esc(m.unidade)} · ${brl((Number(m.custoUnit) || 0) * (Number(l.qtd) || 0))}</span></div>
-        ${falta ? badge('faltam ' + falta, 'terra') : badge('em estoque', 'sage')}
-      </li>`;
-    }).join('');
-    const passos = (r.passos || []).map((t, i) => `<li class="passo"><span class="passo-n">${i + 1}</span><p>${esc(t)}</p></li>`).join('');
-    const galeria = (r.galeria || []).map((src, i) => `<img src="${esc(src)}" alt="Foto ${i + 1} do processo" loading="lazy">`).join('');
+      return { nome: m.nome, qtd: l.qtd, unidade: m.unidade, custo: (Number(m.custoUnit) || 0) * (Number(l.qtd) || 0), falta, ico: (m.nome || '?').charAt(0) };
+    });
+    const logoImg = document.querySelector('.side-brand img');
+    const logoSrc = logoImg ? logoImg.src : 'assets/logo-siena.jpg';
+
+    /* ---- PDF preview inline ---- */
+    const pdfMats = mats.map((m) => `
+      <div class="pdf-mat">
+        <span class="pdf-mat-ico">${esc(m.ico)}</span>
+        <div class="pdf-mat-info">
+          <strong>${esc(m.nome)}</strong>
+          <span>${m.qtd} ${esc(m.unidade)}</span>
+        </div>
+      </div>`).join('') || '<p class="pdf-muted">Nenhum material</p>';
+
+    const pdfFerramentas = (r.ferramentas || []).length
+      ? `<div class="pdf-chips">${r.ferramentas.map((f) => `<span class="pdf-chip">${esc(f)}</span>`).join('')}</div>`
+      : '<p class="pdf-muted">Nenhuma ferramenta</p>';
+
+    const pdfPassos = (r.passos || []).map((t, i) => `
+      <div class="pdf-passo">
+        <span class="pdf-passo-n">${i + 1}</span>
+        <p>${esc(t)}</p>
+      </div>`).join('') || '<p class="pdf-muted">Nenhum passo cadastrado</p>';
+
+    const pdfGaleria = (r.galeria || []).length
+      ? `<div class="pdf-galeria">${r.galeria.map((src, i) => `<img src="${esc(src)}" alt="Foto ${i + 1}" loading="lazy">`).join('')}</div>`
+      : '';
+
+    const pdfPecas = pecas.length
+      ? pecas.map((p) => `<span class="pdf-chip">${esc(p.nome)} · ${brl(p.preco)}</span>`).join('')
+      : '<span class="pdf-muted">Nenhuma peça vinculada</span>';
+
+    /* Preview: PDF embed (se tiver) + documento visual sempre */
+    const pdfEmbed = r.pdf
+      ? `<div class="pdf-embed-wrap">
+           <div class="pdf-embed-head">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="20" height="20"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+             <span>Tutorial em PDF</span>
+           </div>
+           <embed src="${r.pdf}" type="application/pdf" class="pdf-embed">
+         </div>`
+      : '';
+
+    const previewContent = `
+      ${pdfEmbed}
+      <div class="pdf-preview-wrap">
+        <!-- Página 1: capa + info -->
+        <div class="pdf-page">
+          <div class="pdf-hero" style="--cor:${esc(r.cor || '#C9A27E')}">
+            ${r.capa ? `<img class="pdf-hero-img" src="${esc(r.capa)}" alt="">` : `<div class="pdf-hero-gen"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="42" fill="rgba(255,255,255,.18)" stroke="rgba(255,255,255,.6)" stroke-width="2"/><path d="M24 48 C44 28,80 34,98 60" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="3" stroke-linecap="round"/><path d="M26 78 C50 62,72 92,96 68" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="3" stroke-linecap="round"/></svg></div>`}
+            <div class="pdf-hero-overlay">
+              <img class="pdf-logo" src="${esc(logoSrc)}" alt="Siena">
+              <h1>${esc(r.nome)}</h1>
+              <p>${esc(r.descricao || 'Receita artesanal em crochê')}</p>
+            </div>
+          </div>
+          <div class="pdf-body">
+            <div class="pdf-info-row">
+              <div class="pdf-info"><span class="pdf-label">Dificuldade</span><strong>${DIF[r.dificuldade] || '—'}</strong></div>
+              <div class="pdf-info"><span class="pdf-label">Tempo</span><strong>${r.tempoHoras ? r.tempoHoras + ' horas' : '—'}</strong></div>
+              <div class="pdf-info"><span class="pdf-label">Agulha</span><strong>${esc(r.agulha || '—')}</strong></div>
+              <div class="pdf-info"><span class="pdf-label">Tamanho</span><strong>${esc(r.tamanho || '—')}</strong></div>
+            </div>
+            <div class="pdf-info-row" style="margin-top:12px">
+              <div class="pdf-info"><span class="pdf-label">Custo estimado</span><strong>${brl(custoReceita(r))}</strong></div>
+              <div class="pdf-info" style="flex:2"><span class="pdf-label">Peças que usam esta receita</span><div style="margin-top:4px">${pdfPecas}</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Página 2: materiais + ferramentas -->
+        <div class="pdf-page">
+          <div class="pdf-body pdf-body-full">
+            <div class="pdf-sec-head">Materiais necessários</div>
+            <div class="pdf-mats-grid">${pdfMats}</div>
+            <div class="pdf-sep"></div>
+            <div class="pdf-sec-head">Ferramentas</div>
+            ${pdfFerramentas}
+          </div>
+        </div>
+
+        <!-- Página 3: passo a passo -->
+        <div class="pdf-page">
+          <div class="pdf-body pdf-body-full">
+            <div class="pdf-sec-head">Passo a passo</div>
+            <div class="pdf-passos">${pdfPassos}</div>
+          </div>
+        </div>
+
+        ${pdfGaleria ? `
+        <!-- Página 4: galeria -->
+        <div class="pdf-page">
+          <div class="pdf-body pdf-body-full">
+            <div class="pdf-sec-head">Galeria do processo</div>
+            ${pdfGaleria}
+          </div>
+        </div>` : ''}
+      </div>`;
 
     return pagina({
       titulo: esc(r.nome),
       sub: `${DIF[r.dificuldade] || ''} · ${r.tempoHoras ? r.tempoHoras + ' h de trabalho' : 'tempo não informado'}`,
-      acoesHtml: `<a class="btn ghost" href="#/receitas">Voltar</a><button class="btn ghost" data-act="receita:editar" data-id="${r.id}">Editar receita</button><button class="btn ghost perigo" data-act="receita:excluir" data-id="${r.id}">Excluir</button>`,
-      corpo: `
-        <section class="rhero">
-          ${capa(r, 'capa-hero')}
-          <div class="rhero-txt">
-            <div class="chips">
-              ${badge(DIF[r.dificuldade] || '—', TOM_DIF[r.dificuldade] || 'neutro')}
-              <span class="chip-glass">${r.tempoHoras ? r.tempoHoras + ' h' : 'tempo —'}</span>
-              <span class="chip-glass">Agulha ${esc(r.agulha || '—')}</span>
-              <span class="chip-glass">${esc(r.tamanho || '—')}</span>
-            </div>
-            <p>${esc(r.descricao || '')}</p>
-            <div class="rhero-rod"><span class="pequeno">Custo estimado por peça</span><strong>${brl(custoReceita(r))}</strong></div>
-          </div>
-        </section>
-        <div class="grid-receita">
-          <div>
-            ${card('Materiais', `<ul class="mats">${mats || '<li class="muted">Nenhum material listado.</li>'}</ul>`)}
-            ${card('Ferramentas', (r.ferramentas || []).length ? `<div class="chips">${r.ferramentas.map((f) => `<span class="chip-glass">${esc(f)}</span>`).join('')}</div>` : '<p class="muted">Nenhuma ferramenta listada.</p>')}
-          </div>
-          <div>
-            ${card('Peças que usam esta receita', pecas.length ? `<ul class="lista">${pecas.map((p) => `<li><span><strong>${esc(p.nome)}</strong></span><span class="pequeno">${brl(p.preco)} · margem ${p.preco ? Math.round(((p.preco - (p.custo || 0)) / p.preco) * 100) : 0}%</span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma peça vinculada. Vincule em Peças e estoque.</p>')}
-            ${card('Galeria do processo', galeria ? `<div class="galeria">${galeria}</div>` : '<p class="muted">Sem fotos do processo ainda. Adicione na edição da receita.</p>')}
-          </div>
-        </div>
-        ${card('Passo a passo', (r.passos || []).length ? `<ol class="passos">${passos}</ol>` : '<p class="muted">Nenhum passo cadastrado.</p>')}`,
+      acoesHtml: `<a class="btn ghost" href="#/receitas">Voltar</a><button class="btn ghost btn-ico" data-act="receita:editar" data-id="${r.id}" title="Editar receita">${ICO_ACAO.editar}</button><button class="btn ghost perigo btn-ico" data-act="receita:excluir" data-id="${r.id}" title="Excluir">${ICO_ACAO.excluir}</button>`,
+      corpo: previewContent,
     });
   }
 
@@ -211,13 +278,36 @@
         <fieldset class="bloco-campo">
           <legend>Materiais por peça</legend>
           <div id="rc-mats">${mats}</div>
-          <button type="button" class="link" data-act="receita:linha-mat">+ incluir material</button>
+          <div class="mat-acoes-row">
+            <button type="button" class="link" data-act="receita:linha-mat">+ incluir material existente</button>
+            <button type="button" class="link" data-act="receita:novo-mat-inline">+ criar novo material</button>
+          </div>
+          <div id="rc-novo-mat" class="novo-mat-inline" style="display:none">
+            <div class="grid-2">
+              <label>Nome *<input id="rc-nm-nome" placeholder="Ex.: Linha Barroco"></label>
+              <label>Unidade *<input id="rc-nm-unidade" placeholder="Ex.: metros, gramas, unidade"></label>
+              <label>Tipo<select id="rc-nm-tipo">${Object.entries(tiposMat()).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+              <label>Custo unitário<input type="number" step="0.01" min="0" id="rc-nm-custo" value="0"></label>
+            </div>
+            <div class="mat-acoes-row" style="margin-top:8px">
+              <button type="button" class="btn pequeno" data-act="receita:salvar-novo-mat">Salvar e incluir</button>
+              <button type="button" class="link" data-act="receita:cancelar-novo-mat">cancelar</button>
+            </div>
+          </div>
         </fieldset>
 
         <fieldset class="bloco-campo">
           <legend>Ferramentas e passo a passo</legend>
           <label>Ferramentas (uma por linha)<textarea name="ferramentas" rows="3">${esc((r.ferramentas || []).join('\n'))}</textarea></label>
           <label>Passos (um por linha, na ordem)<textarea name="passos" rows="6">${esc((r.passos || []).join('\n'))}</textarea></label>
+        </fieldset>
+
+        <fieldset class="bloco-campo">
+          <legend>PDF do tutorial</legend>
+          <input type="hidden" name="pdf" id="rc-pdf" value="${esc(r.pdf || '')}">
+          <label class="arquivo">Anexar PDF da receita<input type="file" accept="application/pdf" data-mudanca="receita-pdf"></label>
+          <div id="rc-pdf-view">${r.pdf ? '<p class="pequeno texto-ok">✓ PDF anexado</p>' : '<p class="pequeno muted">Nenhum PDF anexado.</p>'}</div>
+          ${r.pdf ? '<button type="button" class="link danger" data-act="receita:tirar-pdf">remover PDF</button>' : ''}
         </fieldset>
 
         <fieldset class="bloco-campo">
@@ -269,6 +359,24 @@
     t.value = '';
   };
 
+  mudancas['receita-pdf'] = (t) => {
+    const file = t.files[0];
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) { toast('PDF muito grande (máx 8 MB)', 'erro'); t.value = ''; return; }
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      $('#rc-pdf').value = leitor.result;
+      $('#rc-pdf-view').innerHTML = '<p class="pequeno texto-ok">✓ PDF anexado (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)</p>';
+    };
+    leitor.readAsDataURL(file);
+    t.value = '';
+  };
+
+  acoes['receita:tirar-pdf'] = () => {
+    $('#rc-pdf').value = '';
+    $('#rc-pdf-view').innerHTML = '<p class="pequeno muted">Nenhum PDF anexado.</p>';
+  };
+
   entradas['capa-url'] = (t) => {
     const v = t.value.trim();
     $('#rc-capa').value = v;
@@ -278,6 +386,40 @@
   acoes['receita:novo'] = () => formReceita();
   acoes['receita:editar'] = (el) => formReceita(Db.find('receitas', el.dataset.id) || {});
   acoes['receita:linha-mat'] = () => { $('#rc-mats').insertAdjacentHTML('beforeend', linhaMat({ materialId: '', qtd: 1 })); };
+
+  /* Criar novo material inline sem sair do form */
+  acoes['receita:novo-mat-inline'] = () => {
+    const box = $('#rc-novo-mat');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  };
+  acoes['receita:cancelar-novo-mat'] = () => { $('#rc-novo-mat').style.display = 'none'; };
+  acoes['receita:salvar-novo-mat'] = () => {
+    const nome = ($('#rc-nm-nome').value || '').trim();
+    const unidade = ($('#rc-nm-unidade').value || '').trim();
+    if (!nome || !unidade) { toast('Preencha nome e unidade do material.', 'erro'); return; }
+    const novoMat = Db.save('materiais', {
+      nome,
+      unidade,
+      tipo: $('#rc-nm-tipo').value || 'fio',
+      custoUnit: Math.max(0, Number($('#rc-nm-custo').value) || 0),
+      quantidade: 0,
+    });
+    toast('Material "' + nome + '" criado!', 'ok');
+    /* Atualiza todos os selects de material no form */
+    $$('#rc-mats select[name=mat]').forEach((sel) => {
+      sel.insertAdjacentHTML('beforeend', `<option value="${novoMat.id}">${esc(novoMat.nome)} (${esc(novoMat.unidade)})</option>`);
+    });
+    /* Já adiciona uma linha com o novo material selecionado */
+    $('#rc-mats').insertAdjacentHTML('beforeend', linhaMat({ materialId: novoMat.id, qtd: 1 }));
+    /* Seleciona o novo material na última linha */
+    const selects = $$('#rc-mats select[name=mat]');
+    if (selects.length) selects[selects.length - 1].value = novoMat.id;
+    /* Limpa e fecha */
+    $('#rc-nm-nome').value = '';
+    $('#rc-nm-unidade').value = '';
+    $('#rc-nm-custo').value = '0';
+    $('#rc-novo-mat').style.display = 'none';
+  };
   acoes['receita:remover-mat'] = (el) => el.closest('.linha-mat').remove();
   acoes['receita:tirar-foto'] = (el) => {
     const g = lerGaleria();
@@ -320,6 +462,7 @@
       ferramentas: linhas(fd.get('ferramentas')),
       passos: linhas(fd.get('passos')),
       capa: fd.get('capa') || '',
+      pdf: fd.get('pdf') || '',
       galeria: lerGaleria(),
     });
     closeModal();

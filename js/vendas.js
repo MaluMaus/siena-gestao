@@ -1,6 +1,6 @@
 /* Vendas: Pedidos (quadro Kanban), Receitas e Clientes */
 (function () {
-  const { $, $$, esc, brl, data, digits, kpi, pagina, card, badge, barrasH, buscaTabela, vazio, ORIGEM, STATUS_PED, TOM_PED, SITUACAO, ENVIO, COND_PAG, toast, openModal, closeModal, confirmar, refresh, codigo, acoes, forms, mudancas, entradas } = UI;
+  const { $, $$, esc, brl, data, digits, kpi, pagina, card, badge, barrasH, buscaTabela, vazio, ORIGEM, STATUS_PED, TOM_PED, SITUACAO, ENVIO, COND_PAG, ICO_ACAO, toast, openModal, closeModal, confirmar, refresh, codigo, acoes, forms, mudancas, entradas } = UI;
 
   const COLUNAS = ['orcamento', 'producao', 'finalizado', 'enviado'];
   const PROXIMO = { orcamento: ['producao', 'Iniciar produção'], producao: ['finalizado', 'Marcar finalizado'], finalizado: ['enviado', 'Marcar enviado'] };
@@ -318,13 +318,31 @@
     const c = Db.find('clientes', p.clienteId) || {};
     const det = p.detalhes || {};
     const ordem = COLUNAS.indexOf(p.status);
+
+    /* — Tab 1: Informações Gerais — */
     const etapas = `<ol class="etapas" aria-label="Etapas do pedido">${COLUNAS.map((s, i) => `
       <li class="${i === ordem ? 'atual' : ''} ${i < ordem ? 'feito' : ''}">
         <button type="button" data-act="pedido:etapa" data-id="${p.id}" data-para="${s}" ${s === p.status ? 'disabled' : ''}>
           <span class="etapa-n">${i + 1}</span>${STATUS_PED[s]}
         </button>
       </li>`).join('')}</ol>`;
-    const itens = p.itens.map((i) => `
+    const info = (t, v) => `<div class="pp-info-card"><span class="pp-rot">${t}</span><p>${v}</p></div>`;
+    const lancPed = Regras.FECHADOS.includes(p.status) ? Db.all('lancamentos').find((l) => l.origem === 'pedido' && l.refId === p.id) : null;
+    const tabGeral = `
+      ${etapas}
+      <div class="pp-info-grid">
+        ${info('Cliente', `<strong>${esc(c.nome || 'Avulso')}</strong>${c.telefone ? `<br><a class="link pp-wa-link" href="${wa(c.telefone)}" target="_blank" rel="noopener"><svg class="pp-wa-ico" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.168L2 22l4.832-1.438A9.955 9.955 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18a8 8 0 0 1-4.29-1.24l-.308-.184-2.87.852.852-2.87-.184-.308A8 8 0 1 1 12 20z"/></svg> ${esc(c.telefone)}</a>` : ''}`)}
+        ${info('Entrega prevista', p.entregaPrevista ? `<strong>${data(p.entregaPrevista)}</strong> <a href="#/painel" class="link pp-cal-link" title="Ver no calendário">📅</a>` : '<em>Sem data</em>')}
+        ${info('Forma de envio', ENVIO[p.envio || ''] || 'Não definido')}
+        ${info('Pagamento', `${COND_PAG[p.condicaoPag || ''] || 'Não definido'}<br>${badgePag(p)}`)}
+        ${info('Origem', ORIGEM[p.origem] || p.origem)}
+        ${lancPed ? info('Recebimento', `<button class="toggle ${lancPed.situacao === 'recebido' ? 'on' : ''}" data-act="lanc:situacao" data-id="${lancPed.id}">${SITUACAO[lancPed.situacao]}</button>`) : ''}
+      </div>
+      ${det.obs || det.entrega ? `<div class="pp-custo-secao"><h4>Observações</h4><p style="margin:0;line-height:1.5">${esc(det.obs || det.entrega)}</p></div>` : ''}
+      ${det.tipoPeca ? `<div class="pp-custo-secao"><h4>Sob medida</h4><p style="margin:0">${esc(det.tipoPeca)}${det.medidas ? '<br>' + esc(det.medidas) : ''}</p></div>` : ''}`;
+
+    /* — Tab 2: Peças & Receitas — */
+    const itensHtml = p.itens.map((i) => `
       <div class="item-linha">
         ${fotoPeca(i.produtoId)}
         <div class="item-txt">
@@ -334,14 +352,68 @@
         </div>
         <strong class="item-sub">${brl(i.qtd * i.preco)}</strong>
       </div>`).join('');
-    const campo = (t, v) => `<div class="pp-box"><span class="pp-rot">${t}</span><p>${v}</p></div>`;
+    const alertaReceita = p.itens.some((i) => { const pr = Db.find('produtos', i.produtoId); return pr && !pr.receitaId; })
+      ? '<div class="alerta-receita"><span>⚠️</span> Uma ou mais peças não possuem receita cadastrada. <a href="#/receitas">Cadastrar receita →</a></div>' : '';
+    const tabPecas = `
+      <div class="itens-lista">${itensHtml || '<p class="muted">Sem peças.</p>'}</div>
+      ${alertaReceita}
+      ${window.Receitas ? Receitas.blocoPedido(p) : ''}`;
 
-    /* Cálculo de lucro por pedido */
+    /* — Tab 3: Orçamento & Custos — */
     const custoMateriais = p.itens.reduce((a, i) => a + (i.custoUnit || 0) * i.qtd, 0);
     const despesasVinc = Db.all('lancamentos').filter((l) => l.tipo === 'despesa' && l.pedidoId === p.id).reduce((a, l) => a + l.valor, 0);
     const custoTotal = custoMateriais + despesasVinc;
     const lucro = p.total - custoTotal;
     const margemPct = p.total > 0 ? Math.round((lucro / p.total) * 100) : 0;
+    const custoItens = p.itens.map((i) => `
+      <div class="pp-custo-row">
+        <span>${i.qtd}× ${esc(i.nome)}</span>
+        <span>${brl(i.qtd * i.preco)}</span>
+      </div>`).join('');
+    const custoMatItens = p.itens.filter((i) => i.custoUnit > 0).map((i) => `
+      <div class="pp-custo-row">
+        <span class="pequeno">${i.qtd}× ${esc(i.nome)} (custo)</span>
+        <span>${brl(i.custoUnit * i.qtd)}</span>
+      </div>`).join('');
+    const despItens = Db.all('lancamentos').filter((l) => l.tipo === 'despesa' && l.pedidoId === p.id).map((l) => `
+      <div class="pp-custo-row">
+        <span class="pequeno">${esc(l.descricao)}</span>
+        <span>${brl(l.valor)}</span>
+      </div>`).join('');
+    const tabCusto = `
+      <div class="pp-custo-secao">
+        <h4>Receita do pedido</h4>
+        ${custoItens}
+        <div class="pp-custo-row total"><span>Total cobrado</span><strong>${brl(p.total)}</strong></div>
+      </div>
+      <div class="pp-custo-secao">
+        <h4>Custos</h4>
+        ${custoMatItens || '<div class="pp-custo-row"><span class="pequeno muted">Sem custos de material registrados</span><span>—</span></div>'}
+        ${despItens}
+        <div class="pp-custo-row" style="font-weight:600"><span>Total de custos</span><span>${brl(custoTotal)}</span></div>
+      </div>
+      <div class="pp-custo-secao" style="background:${lucro >= 0 ? 'rgba(150,176,143,.10)' : 'rgba(176,112,64,.08)'}">
+        <h4>Resultado</h4>
+        <div class="pp-custo-row total ${lucro >= 0 ? 'positivo' : 'negativo'}">
+          <span>Lucro ${margemPct !== 0 ? `(${margemPct}%)` : ''}</span>
+          <strong>${brl(lucro)}</strong>
+        </div>
+      </div>`;
+
+    /* — Tab 4: Histórico — */
+    const eventos = [];
+    eventos.push({ ico: '📋', tom: 'caramel', txt: 'Pedido criado', data: p.criadoEm });
+    if (p.entregaPrevista) eventos.push({ ico: '📅', tom: 'sage', txt: `Entrega prevista: ${data(p.entregaPrevista)}`, data: p.criadoEm });
+    if (Regras.FECHADOS.includes(p.status)) eventos.push({ ico: '✅', tom: 'sage', txt: `Status: ${STATUS_PED[p.status]}`, data: p.criadoEm });
+    if (lancPed) eventos.push({ ico: '💰', tom: lancPed.situacao === 'recebido' ? 'sage' : 'terra', txt: `Pagamento: ${SITUACAO[lancPed.situacao]}`, data: lancPed.data });
+    const tabHist = eventos.length ? `<ul class="pp-hist">${eventos.map((e) => `
+      <li>
+        <div class="pp-hist-ico ${e.tom}">${e.ico}</div>
+        <div class="pp-hist-txt">
+          <strong>${e.txt}</strong>
+          <small>${data(e.data)}</small>
+        </div>
+      </li>`).join('')}</ul>` : '<p class="muted">Nenhum evento registrado.</p>';
 
     openModal(`
       <div class="pp">
@@ -349,44 +421,23 @@
           <div>
             <span class="tag-tec">PEDIDO ${esc(p.codigo)}</span>
             <h2>${esc(c.nome || 'Cliente avulso')}</h2>
-            <p class="muted pequeno">Criado em ${data(p.criadoEm)} · ${ORIGEM[p.origem] || p.origem} · ${badge(STATUS_PED[p.status], TOM_PED[p.status])}</p>
+            <p class="muted pequeno">Criado em ${data(p.criadoEm)} · ${badge(STATUS_PED[p.status], TOM_PED[p.status])}</p>
           </div>
           <div class="pp-total"><span class="pp-rot">Total</span><strong>${brl(p.total)}</strong></div>
         </header>
-        ${etapas}
-        <div class="pp-grid">
-          <section class="pp-col">
-            <h3 class="pp-titulo">Peças do pedido</h3>
-            <div class="itens-lista">${itens || '<p class="muted">Sem peças.</p>'}</div>
-            ${p.itens.some((i) => { const pr = Db.find('produtos', i.produtoId); return pr && !pr.receitaId; })
-              ? '<div class="alerta-receita"><span>⚠️</span> Uma ou mais peças deste pedido não possuem receita cadastrada. <a href="#/receitas">Cadastrar receita →</a></div>'
-              : ''}
-            ${window.Receitas ? Receitas.blocoPedido(p) : ''}
-          </section>
-          <aside class="pp-col">
-            ${campo('Cliente', `${esc(c.nome || '—')}${c.telefone ? `<br><a class="link" href="${wa(c.telefone)}" target="_blank" rel="noopener">WhatsApp ${esc(c.telefone)} ↗</a>` : ''}`)}
-            ${campo('Entrega prevista', p.entregaPrevista ? data(p.entregaPrevista) : 'Sem data')}
-            ${campo('Envio', ENVIO[p.envio || ''] || 'Não definido')}
-            ${campo('Pagamento', `${COND_PAG[p.condicaoPag || ''] || 'Não definido'}<br>${badgePag(p)}`)}
-            ${Regras.FECHADOS.includes(p.status) ? (() => {
-              const lanc = Db.all('lancamentos').find((l) => l.origem === 'pedido' && l.refId === p.id);
-              return lanc ? `<div class="pp-box"><span class="pp-rot">Recebimento</span><p><button class="toggle ${lanc.situacao === 'recebido' ? 'on' : ''}" data-act="lanc:situacao" data-id="${lanc.id}">${SITUACAO[lanc.situacao]}</button></p></div>` : '';
-            })() : ''}
-            <div class="pp-lucro ${lucro >= 0 ? 'positivo' : 'negativo'}">
-              <span class="pp-rot">Lucratividade</span>
-              <div class="pp-lucro-grid">
-                <div><small>Custo materiais</small><span>${brl(custoMateriais)}</span></div>
-                ${despesasVinc > 0 ? `<div><small>Despesas vinculadas</small><span>${brl(despesasVinc)}</span></div>` : ''}
-                <div class="pp-lucro-total"><small>Lucro ${margemPct > 0 ? `(${margemPct}%)` : ''}</small><strong>${brl(lucro)}</strong></div>
-              </div>
-            </div>
-            ${campo('Observações', esc(det.obs || det.entrega || '—'))}
-            ${det.tipoPeca ? campo('Sob medida', `${esc(det.tipoPeca)}${det.medidas ? '<br>' + esc(det.medidas) : ''}`) : ''}
-          </aside>
-        </div>
+        <nav class="pp-tabs">
+          <button class="pp-tab ativo" data-act="pp:tab" data-tab="geral">Informações Gerais</button>
+          <button class="pp-tab" data-act="pp:tab" data-tab="pecas">Peças & Receitas</button>
+          <button class="pp-tab" data-act="pp:tab" data-tab="custo">Orçamento & Custos</button>
+          <button class="pp-tab" data-act="pp:tab" data-tab="hist">Histórico</button>
+        </nav>
+        <div class="pp-tab-painel ativo" data-painel="geral">${tabGeral}</div>
+        <div class="pp-tab-painel" data-painel="pecas">${tabPecas}</div>
+        <div class="pp-tab-painel" data-painel="custo">${tabCusto}</div>
+        <div class="pp-tab-painel" data-painel="hist">${tabHist}</div>
         <footer class="pp-acoes">
-          <button type="button" class="btn ghost perigo" data-act="pedido:excluir" data-id="${p.id}">Excluir pedido</button>
-          <button type="button" class="btn" data-act="pedido:editar" data-id="${p.id}">Editar pedido</button>
+          <button type="button" class="btn ghost perigo btn-ico" data-act="pedido:excluir" data-id="${p.id}" title="Excluir pedido">${ICO_ACAO.excluir}</button>
+          <button type="button" class="btn btn-ico" data-act="pedido:editar" data-id="${p.id}" title="Editar pedido">${ICO_ACAO.editar}</button>
         </footer>
       </div>`, 'modal-pedido');
   }
@@ -482,6 +533,12 @@
     refresh();
   };
 
+  acoes['pp:tab'] = (el) => {
+    const tab = el.dataset.tab;
+    document.querySelectorAll('.pp-tab').forEach((t) => t.classList.toggle('ativo', t === el));
+    document.querySelectorAll('.pp-tab-painel').forEach((p) => p.classList.toggle('ativo', p.dataset.painel === tab));
+  };
+
   acoes['pedido:ver'] = (el) => painelPedido(el.dataset.id);
   acoes['pedido:editar'] = (el) => painelPedido(el.dataset.id, true);
 
@@ -573,7 +630,7 @@
           <td>${esc(c.telefone || '—')}</td>
           <td>${peds.length}</td>
           <td class="dir">${brl(total)}</td>
-          <td class="acoes"><button class="link" data-act="cli:ver" data-id="${c.id}">Histórico</button> <button class="link" data-act="cli:editar" data-id="${c.id}">Editar</button></td>
+          <td class="acoes"><button class="link btn-ico" data-act="cli:ver" data-id="${c.id}" title="Histórico">${ICO_ACAO.historico}</button> <button class="link btn-ico" data-act="cli:editar" data-id="${c.id}" title="Editar">${ICO_ACAO.editar}</button> <button class="link perigo btn-ico" data-act="cli:excluir" data-id="${c.id}" title="Excluir">${ICO_ACAO.excluir}</button></td>
         </tr>`;
       }).join('');
       return pagina({
@@ -628,11 +685,27 @@
       <p class="muted pequeno">${esc(c.telefone || 'Sem telefone')}${c.email ? ' · ' + esc(c.email) : ''}</p>
       <div class="row gap wrap">
         ${c.telefone ? `<a class="btn ghost" href="${wa(c.telefone)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ''}
-        <button class="btn ghost" data-act="cli:editar" data-id="${c.id}">Editar dados</button>
+        <button class="btn ghost btn-ico" data-act="cli:editar" data-id="${c.id}" title="Editar dados">${ICO_ACAO.editar}</button>
       </div>
       <h3 class="mt">Histórico de pedidos</h3>
       ${peds.length ? `<ul class="lista">${peds.map((p) => `<li><span><strong>${p.codigo}</strong> · ${esc(resumoItens(p))}</span><span class="pequeno">${badge(STATUS_PED[p.status], TOM_PED[p.status])} ${brl(p.total)}</span></li>`).join('')}</ul>`
         : '<p class="muted">Sem pedidos ainda.</p>'}`, 'modal-l');
+  };
+
+  acoes['cli:excluir'] = (el) => {
+    const c = Db.find('clientes', el.dataset.id);
+    if (!c) return;
+    const peds = Db.all('pedidos').filter((p) => p.clienteId === c.id);
+    if (peds.length) {
+      toast(`"${c.nome}" tem ${peds.length} pedido(s) vinculado(s). Exclua os pedidos primeiro ou edite o cliente.`, 'erro');
+      return;
+    }
+    confirmar(`Excluir a cliente "${c.nome}"? Essa ação não pode ser desfeita.`, () => {
+      Db.remove('clientes', c.id);
+      closeModal();
+      toast('Cliente excluída');
+      refresh();
+    }, 'Excluir cliente');
   };
 
   /* Ações de lançamento compartilhadas (usadas também em Receitas) */

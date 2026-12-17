@@ -1,6 +1,6 @@
 /* Financeiro: lançamentos, fluxo mensal, exportação e Configurações (com backup) */
 (function () {
-  const { $, esc, brl, data, kpi, pagina, card, badge, vazio, barrasH, graficoMensal, buscaTabela, toast, openModal, closeModal, refresh, acoes, forms, mudancas, SITUACAO } = UI;
+  const { $, esc, brl, data, kpi, pagina, card, badge, vazio, barrasH, graficoMensal, buscaTabela, ICO_ACAO, toast, openModal, closeModal, refresh, acoes, forms, mudancas, SITUACAO } = UI;
 
   const CATS_RECEITA = ['Vendas', 'Feiras', 'Outras receitas'];
   const CATS_DESPESA = ['Materiais', 'Custos fixos', 'Embalagem', 'Marketing', 'Equipamentos', 'Outras despesas'];
@@ -36,7 +36,7 @@
               <td class="dir ${l.tipo === 'receita' ? 'texto-ok' : 'texto-perigo'}"><strong>${l.tipo === 'receita' ? '+' : '−'} ${brl(l.valor)}</strong></td>
               <td><button class="toggle ${Fin.recebido(l) ? 'on' : ''}" data-act="lanc:situacao" data-id="${l.id}" title="Clique para alternar">${SITUACAO[l.situacao]}</button></td>
               <td class="acoes">${l.origem === 'manual'
-                ? `<button class="link" data-act="lanc:editar" data-id="${l.id}">Editar</button> <button class="link perigo" data-act="lanc:excluir" data-id="${l.id}">Excluir</button>`
+                ? `<button class="link btn-ico" data-act="lanc:editar" data-id="${l.id}" title="Editar">${ICO_ACAO.editar}</button> <button class="link perigo btn-ico" data-act="lanc:excluir" data-id="${l.id}" title="Excluir">${ICO_ACAO.excluir}</button>`
                 : `<span class="pequeno muted">automático</span>`}</td>
             </tr>`; }).join('')}</tbody></table></div>`
         : vazio('Nenhum lançamento neste mês. Vendas e compras aparecem aqui automaticamente.', '<button class="btn" data-act="lanc:novo">+ Lançamento manual</button>');

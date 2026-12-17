@@ -1,6 +1,6 @@
 /* Estoque: Materiais, Compras e Fornecedores */
 (function () {
-  const { $, $$, esc, brl, data, digits, kpi, pagina, card, badge, vazio, buscaTabela, toast, openModal, closeModal, refresh, acoes, forms, mudancas, entradas, TIPO_MAT } = UI;
+  const { $, $$, esc, brl, data, digits, kpi, pagina, card, badge, vazio, buscaTabela, ICO_ACAO, toast, openModal, closeModal, confirmar, refresh, acoes, forms, mudancas, entradas, tiposMat } = UI;
 
   const FORMAS = ['Pix', 'Cartão', 'Boleto', 'Transferência', 'Dinheiro'];
   const abaisoMinimo = (m) => Number(m.quantidade) <= Number(m.minimo);
@@ -31,7 +31,7 @@
               </div>
             </div>
           </td>
-          <td>${TIPO_MAT[m.tipo] || esc(m.tipo)}</td>
+          <td>${tiposMat()[m.tipo] || esc(m.tipo)}</td>
           <td><div class="stepper">
             <button data-act="mat:ajustar" data-id="${m.id}" data-d="-1" aria-label="Registrar saída">−</button>
             <span>${Number(m.quantidade)} ${esc(m.unidade)}</span>
@@ -41,7 +41,7 @@
           <td class="dir">${brl(m.custoUnit)}</td>
           <td class="dir">${brl(Number(m.quantidade) * Number(m.custoUnit))}</td>
           <td>${abaisoMinimo(m) ? badge('Abaixo do mínimo', 'terra') : badge('OK', 'sage')}</td>
-          <td class="acoes"><button class="link" data-act="mat:editar" data-id="${m.id}">Editar</button> <button class="link perigo" data-act="mat:excluir" data-id="${m.id}">Excluir</button></td>
+          <td class="acoes"><button class="link btn-ico" data-act="mat:editar" data-id="${m.id}" title="Editar">${ICO_ACAO.editar}</button> <button class="link perigo btn-ico" data-act="mat:excluir" data-id="${m.id}" title="Excluir">${ICO_ACAO.excluir}</button></td>
         </tr>`).join('');
       return pagina({
         titulo: 'Materiais',
@@ -85,7 +85,8 @@
         </div>
         <p class="fonte-foto">Para a foto: abra a página oficial da linha, clique com o botão direito na imagem do produto e escolha “Copiar endereço da imagem”. Cole aqui.</p>
         <div class="grid-2 mt">
-          <label>Tipo<select name="tipo">${Object.entries(TIPO_MAT).map(([k, v]) => `<option value="${k}" ${m.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+          <label>Tipo<select name="tipo" data-mudanca="tipo-mat">${Object.entries(tiposMat()).map(([k, v]) => `<option value="${k}" ${m.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}<option value="__novo__">＋ Criar novo tipo…</option></select></label>
+          <label id="lbl-tipo-custom" hidden>Novo tipo<input name="tipoCustom" placeholder="Ex.: Tecido"></label>
           <label>Unidade<input name="unidade" value="${esc(m.unidade || 'novelo')}" placeholder="novelo, pacote, un"></label>
           <label>Saldo atual<input type="number" step="0.01" min="0" name="quantidade" value="${m.quantidade ?? 0}"><span class="ajuda">Quantidade que você tem agora.</span></label>
           <label>Estoque mínimo<input type="number" step="0.01" min="0" name="minimo" value="${m.minimo ?? 1}"><span class="ajuda">Abaixo disso, o painel avisa.</span></label>
@@ -96,11 +97,29 @@
       </form>`);
   }
 
+  mudancas['tipo-mat'] = (sel) => {
+    const lbl = document.getElementById('lbl-tipo-custom');
+    if (!lbl) return;
+    if (sel.value === '__novo__') { lbl.hidden = false; lbl.querySelector('input').focus(); }
+    else lbl.hidden = true;
+  };
+
   forms.material = (f) => {
     const fd = new FormData(f);
     const id = fd.get('id');
+    let tipo = fd.get('tipo');
+    if (tipo === '__novo__') {
+      const nome = String(fd.get('tipoCustom') || '').trim();
+      if (!nome) { toast('Informe o nome do novo tipo.', 'erro'); return; }
+      const chave = nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_');
+      const custom = Db.config('tiposCustom') || {};
+      custom[chave] = nome;
+      Db.setConfig('tiposCustom', custom);
+      tipo = chave;
+      toast(`Tipo "${nome}" criado!`, 'ok');
+    }
     Db.save('materiais', {
-      nome: String(fd.get('nome')).trim(), tipo: fd.get('tipo'), unidade: fd.get('unidade') || 'un',
+      nome: String(fd.get('nome')).trim(), tipo, unidade: fd.get('unidade') || 'un',
       quantidade: Math.max(0, Number(fd.get('quantidade')) || 0), minimo: Math.max(0, Number(fd.get('minimo')) || 0),
       custoUnit: Math.max(0, Number(fd.get('custoUnit')) || 0), fornecedorId: fd.get('fornecedorId') || '',
       marca: fd.get('marca') || '', modelo: fd.get('modelo') || '',
@@ -154,7 +173,7 @@
           <td class="pequeno">${c.itens.map((i) => `${i.qtd} × ${esc(i.nome)}`).join('<br>')}</td>
           <td class="dir"><strong>${brl(valorCompra(c))}</strong></td>
           <td><button class="toggle ${c.pago ? 'on' : ''}" data-act="compra:pago" data-id="${c.id}">${c.pago ? 'Paga' : 'A pagar'}</button></td>
-          <td class="acoes"><button class="link perigo" data-act="compra:excluir" data-id="${c.id}">Excluir</button></td>
+          <td class="acoes"><button class="link perigo btn-ico" data-act="compra:excluir" data-id="${c.id}" title="Excluir">${ICO_ACAO.excluir}</button></td>
         </tr>`).join('');
       if (qs.get('nova')) {
         // Limpa o parâmetro para o formulário não reabrir a cada atualização da tela
@@ -290,7 +309,7 @@
           <td>${f.prazoDias ? f.prazoDias + ' dia(s)' : '—'}</td>
           <td>${esc(f.condicoes || '—')}</td>
           <td class="dir">${brl(totalCompras(f.id))}</td>
-          <td class="acoes"><button class="link" data-act="forn:ver" data-id="${f.id}">Detalhes</button> <button class="link" data-act="forn:editar" data-id="${f.id}">Editar</button> <button class="link perigo" data-act="forn:excluir" data-id="${f.id}">Excluir</button></td>
+          <td class="acoes"><button class="link" data-act="forn:ver" data-id="${f.id}">Detalhes</button> <button class="link btn-ico" data-act="forn:editar" data-id="${f.id}" title="Editar">${ICO_ACAO.editar}</button> <button class="link perigo btn-ico" data-act="forn:excluir" data-id="${f.id}" title="Excluir">${ICO_ACAO.excluir}</button></td>
         </tr>`).join('');
       return pagina({
         titulo: 'Fornecedores',

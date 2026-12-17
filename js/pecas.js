@@ -1,6 +1,6 @@
 /* Peças e estoque: catálogo, vendidas x estoque e precificação */
 (function () {
-  const { $, $$, esc, brl, kpi, pagina, card, badge, vazio, buscaTabela, toast, openModal, closeModal, refresh, acoes, forms, mudancas, entradas } = UI;
+  const { $, $$, esc, brl, kpi, pagina, card, badge, vazio, buscaTabela, ICO_ACAO, toast, openModal, closeModal, refresh, acoes, forms, mudancas, entradas } = UI;
 
   const PERIODOS = [['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['365', 'Últimos 12 meses'], ['0', 'Todo o período']];
 
@@ -98,7 +98,7 @@
         <td>${badge(p.status === 'pronta' ? 'Pronta entrega' : `Encomenda · ${Number(p.prazoDias) || 0} d`, p.status === 'pronta' ? 'sage' : 'caramel')}</td>
         <td>${p.status === 'pronta' ? Number(p.estoque) || 0 : '—'}</td>
         <td><button class="toggle ${ativo ? 'on' : ''}" data-act="peca:ativo" data-id="${p.id}">${ativo ? 'Ativa' : 'Inativa'}</button></td>
-        <td class="acoes"><button class="link" data-act="peca:editar" data-id="${p.id}">Editar</button> <button class="link" data-act="peca:precificar" data-id="${p.id}">Precificar</button> <button class="link perigo" data-act="peca:excluir" data-id="${p.id}">Excluir</button></td>
+        <td class="acoes"><button class="link btn-ico" data-act="peca:editar" data-id="${p.id}" title="Editar">${ICO_ACAO.editar}</button> <button class="link" data-act="peca:precificar" data-id="${p.id}">Precificar</button> <button class="link perigo btn-ico" data-act="peca:excluir" data-id="${p.id}" title="Excluir">${ICO_ACAO.excluir}</button></td>
       </tr>`;
     }).join('');
     return pagina({
@@ -279,7 +279,20 @@
           ${alvo.map((p) => `<option value="${p.id}" ${p.id === idAlvo ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}
         </select>
         <button class="btn" data-act="calc:aplicar" data-preco="${preco}" data-custo="${custo.toFixed(2)}">Aplicar preço</button>
-      </div>`;
+      </div>
+      <hr style="margin:20px 0;border:0;border-top:1px solid var(--line)">
+      <h3 style="margin-bottom:12px">Gerar orçamento para cliente</h3>
+      <div class="row gap wrap" style="margin-bottom:12px">
+        <select id="calc-cliente" aria-label="Selecionar cliente" style="flex:1;min-width:180px">
+          <option value="">Sem cliente / avulso</option>
+          ${Db.all('clientes').sort((a,b) => a.nome.localeCompare(b.nome)).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}
+        </select>
+      </div>
+      <div style="margin-bottom:12px">
+        <label class="pequeno" style="display:block;margin-bottom:6px;color:var(--muted)">Imagens de inspiração (opcional — pode selecionar várias)</label>
+        <input type="file" id="calc-inspiracao" accept="image/*" multiple style="font-size:.85rem">
+      </div>
+      <button class="btn ghost" data-act="calc:orcamento" data-preco="${preco}" data-nome="${esc($('#calc-nome').value || 'Peça artesanal')}">📄 Gerar orçamento PDF</button>`;
   }
 
   acoes['calc:calcular'] = () => calcular();
@@ -289,6 +302,181 @@
     if (mats.length) $('#calc-linhas').insertAdjacentHTML('beforeend', linhaCalc(mats));
   };
   acoes['calc:remover'] = (el) => el.closest('.linha-calc').remove();
+  acoes['calc:orcamento'] = (el) => {
+    const nomePeca = el.dataset.nome || 'Peça artesanal';
+    const preco = Number(el.dataset.preco) || 0;
+    const nomeAtelie = Db.config().nomeAtelie || 'Siena Crochê';
+    const hoje = new Date();
+    const dataFormatada = hoje.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const validade = new Date(hoje.getTime() + 15 * 86400000).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const numOrc = 'ORC-' + String(Date.now()).slice(-6);
+    const logoImg = document.querySelector('.side-brand img');
+    let logoSrc = 'assets/logo-siena.jpg';
+    if (logoImg) logoSrc = logoImg.src;
+    const clienteSel = $('#calc-cliente');
+    const clienteId = clienteSel ? clienteSel.value : '';
+    const cliente = clienteId ? Db.find('clientes', clienteId) : null;
+    const nomeCliente = cliente ? esc(cliente.nome) : '';
+    const telCliente = cliente && cliente.telefone ? esc(cliente.telefone) : '';
+    /* Múltiplas imagens de inspiração */
+    const fileInput = $('#calc-inspiracao');
+    const inspoFiles = fileInput && fileInput.files ? Array.from(fileInput.files) : [];
+
+    function gerarPDF(inspoUrls) {
+      const temInspo = inspoUrls && inspoUrls.length > 0;
+      const galCols = !temInspo ? 0 : inspoUrls.length === 1 ? 1 : inspoUrls.length === 2 ? 2 : inspoUrls.length === 3 ? 3 : 2;
+      const inspoHtml = temInspo ? `
+      <div class="inspo-bloco">
+        <div class="inspo-label">Inspiração da cliente</div>
+        <div class="inspo-galeria cols-${galCols}">
+          ${inspoUrls.map((u) => `<img src="${u}" alt="Inspiração">`).join('')}
+        </div>
+      </div>` : '';
+
+      const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Orçamento ${numOrc} — ${esc(nomeAtelie)}</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Aptos", "Segoe UI", system-ui, -apple-system, sans-serif; color: #3C1F15; background: #F5F1EC; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 210mm; min-height: 297mm; margin: 0 auto; position: relative; overflow: hidden; }
+
+  /* ---- HERO TOPO ---- */
+  .hero { background: #3C1F15; color: #F5F1EC; padding: 48px 56px 40px; position: relative; }
+  .hero::after { content: ""; position: absolute; bottom: 0; left: 56px; right: 56px; height: 1px; background: rgba(201,169,110,.25); }
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .hero-logo { height: 56px; object-fit: contain; border-radius: 12px; }
+  .hero-num { font-size: 10px; text-transform: uppercase; letter-spacing: .18em; color: rgba(201,169,110,.7); text-align: right; }
+  .hero-num strong { display: block; color: #C9A96E; font-size: 12px; margin-top: 2px; letter-spacing: .08em; }
+  .hero-titulo { margin-top: 28px; }
+  .hero-titulo h1 { font-size: 42px; font-weight: 300; letter-spacing: -.5px; color: #F5F1EC; line-height: 1; }
+  .hero-titulo h1 em { font-style: italic; color: #C9A96E; }
+  .hero-sub { font-size: 12px; color: rgba(245,241,236,.5); margin-top: 8px; letter-spacing: .06em; }
+  ${nomeCliente ? `.hero-cliente { margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.08); }
+  .hero-cliente .lbl { font-size: 9px; text-transform: uppercase; letter-spacing: .16em; color: #C9A96E; font-weight: 600; }
+  .hero-cliente .nome { font-size: 16px; font-weight: 500; margin-top: 3px; }
+  .hero-cliente .tel { font-size: 12px; color: rgba(245,241,236,.55); margin-top: 2px; }` : ''}
+
+  /* ---- CORPO ---- */
+  .corpo { padding: 32px 56px 40px; flex: 1; display: flex; flex-direction: column; }
+  .sec-titulo { font-size: 9px; text-transform: uppercase; letter-spacing: .2em; color: #B8875B; font-weight: 700; margin-bottom: 12px; }
+
+  /* Dados */
+  .dados-row { display: flex; gap: 40px; margin-bottom: 28px; }
+  .dados-item .k { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; color: #8E7F76; font-weight: 600; margin-bottom: 3px; }
+  .dados-item .v { font-size: 13px; font-weight: 500; }
+
+  /* Item destaque */
+  .item-box { background: #fff; border-radius: 14px; padding: 24px 28px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(60,31,21,.04); }
+  .item-nome { font-size: 18px; font-weight: 600; }
+  .item-desc { font-size: 12px; color: #8E7F76; margin-top: 4px; }
+  .item-preco-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(60,31,21,.06); }
+  .item-qty { font-size: 12px; color: #8E7F76; }
+  .item-preco { font-size: 30px; font-weight: 700; color: #3C1F15; letter-spacing: -.5px; }
+
+  /* Pagamento */
+  .pag { display: flex; gap: 16px; margin-bottom: 24px; }
+  .pag-card { flex: 1; padding: 16px 20px; border-radius: 10px; border: 1px solid rgba(60,31,21,.08); background: rgba(60,31,21,.02); }
+  .pag-card strong { font-size: 13px; display: block; margin-bottom: 2px; }
+  .pag-card span { font-size: 11px; color: #8E7F76; }
+
+  /* Inspiração galeria */
+  .inspo-bloco { margin-bottom: 24px; }
+  .inspo-label { font-size: 9px; text-transform: uppercase; letter-spacing: .2em; color: #B8875B; font-weight: 700; margin-bottom: 10px; }
+  .inspo-galeria { display: grid; gap: 10px; }
+  .inspo-galeria.cols-1 { grid-template-columns: 1fr; max-width: 220px; }
+  .inspo-galeria.cols-2 { grid-template-columns: 1fr 1fr; }
+  .inspo-galeria.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .inspo-galeria img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+
+  /* Observações */
+  .obs { margin-top: auto; }
+  .obs p { font-size: 10.5px; color: #8E7F76; line-height: 1.8; }
+
+  /* Rodapé */
+  .rodape { padding: 14px 56px; border-top: 1px solid rgba(60,31,21,.06); display: flex; justify-content: space-between; align-items: center; }
+  .rodape-txt { font-size: 10px; color: #8E7F76; }
+  .rodape-logo { height: 22px; opacity: .35; border-radius: 5px; }
+
+  @media print { .page { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="hero">
+    <div class="hero-top">
+      <img class="hero-logo" src="${esc(logoSrc)}" alt="${esc(nomeAtelie)}">
+      <div class="hero-num">Nº orçamento<strong>${esc(numOrc)}</strong></div>
+    </div>
+    <div class="hero-titulo">
+      <h1>Proposta <em>exclusiva</em></h1>
+      <div class="hero-sub">Peça artesanal em crochê · feita à mão com carinho</div>
+    </div>
+    ${nomeCliente ? `<div class="hero-cliente">
+      <div class="lbl">Preparado para</div>
+      <div class="nome">${nomeCliente}</div>
+      ${telCliente ? `<div class="tel">${telCliente}</div>` : ''}
+    </div>` : ''}
+  </div>
+
+  <div class="corpo">
+    <div class="dados-row">
+      <div class="dados-item"><div class="k">Data</div><div class="v">${dataFormatada}</div></div>
+      <div class="dados-item"><div class="k">Validade</div><div class="v">${validade}</div></div>
+    </div>
+
+    <div class="item-box">
+      <div class="item-nome">${esc(nomePeca)}</div>
+      <div class="item-desc">Peça artesanal em crochê · produção sob encomenda</div>
+      <div class="item-preco-row">
+        <div class="item-qty">Quantidade: 1 unidade</div>
+        <div class="item-preco">${UI.brl(preco)}</div>
+      </div>
+    </div>
+
+    <div class="sec-titulo">Formas de pagamento</div>
+    <div class="pag">
+      <div class="pag-card"><strong>Pix</strong><span>Transferência instantânea</span></div>
+      <div class="pag-card"><strong>Cartão de crédito</strong><span>Sob juros consultar</span></div>
+    </div>
+
+    ${inspoHtml}
+
+    <div class="obs">
+      <div class="sec-titulo">Observações</div>
+      <p>Orçamento válido por 15 dias · Prazo de produção a combinar após confirmação · Cores e detalhes personalizáveis sob consulta</p>
+    </div>
+  </div>
+
+  <div class="rodape">
+    <div class="rodape-txt">${esc(nomeAtelie)} · Artesanato em crochê</div>
+    <img class="rodape-logo" src="${esc(logoSrc)}" alt="">
+  </div>
+</div>
+<script>window.onload = () => setTimeout(() => window.print(), 400);<\/script>
+</body>
+</html>`;
+      const w = window.open('', '_blank', 'width=800,height=1100');
+      if (w) { w.document.write(html); w.document.close(); }
+      else toast('Permita popups para gerar o orçamento.', 'erro');
+    }
+
+    if (inspoFiles.length) {
+      const urls = [];
+      let loaded = 0;
+      inspoFiles.forEach((f) => {
+        const r = new FileReader();
+        r.onload = (ev) => { urls.push(ev.target.result); loaded++; if (loaded === inspoFiles.length) gerarPDF(urls); };
+        r.readAsDataURL(f);
+      });
+    } else {
+      gerarPDF([]);
+    }
+  };
+
   acoes['calc:aplicar'] = (el) => {
     const id = $('#calc-prod').value;
     if (!id) { toast('Escolha a peça que receberá este preço.', 'erro'); return; }
